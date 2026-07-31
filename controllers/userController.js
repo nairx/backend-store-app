@@ -1,8 +1,12 @@
 import userModel from "../models/userModel.js"
 import * as userService from "../services/userServices.js"
 import bcrypt from "bcrypt"
+import jwt from "jsonwebtoken"
+import dotenv from "dotenv"
 
+dotenv.config()
 
+const SECRET = process.env.SECRET
 
 const showUsers = async (req, res) => {
     const users = await userService.showUsers()
@@ -10,35 +14,70 @@ const showUsers = async (req, res) => {
 }
 
 const register = async (req, res) => {
-    const user = await userService.createUser(req.body)
-    res.redirect("/users/login")
+    try {
+        const user = await userService.createUser(req.body)
+        res.status(201).json({
+            success: true,
+            message: "User Created Successfully",
+            user: user,
+        })
+    } catch (err) {
+        console.log(err)
+        res.status(500).json({
+            success: false,
+            message: "Something went wrong"
+        })
+    }
 
-    // const hashedpwd = await bcrypt.hash(req.body.password, 10)
-    // req.body.password = hashedpwd
-    // const user = await userModel.create(req.body)
 
-    // res.redirect("/auth/login")
+
+    // res.redirect("/users/login")
+
+
 }
 
 
 const login = async (req, res) => {
-    const { email, password } = req.body
-    const found = await userModel.findOne({ email })
-    if (found) {
-        const chkPwd = await bcrypt.compare(password, found.password)
-        if (chkPwd) {
-            const user = {
-                name: found.name,
-                email: found.email,
-                role: found.role
+    try {
+        const { email, password } = req.body
+        const found = await userModel.findOne({ email })
+        if (found) {
+            const chkPwd = await bcrypt.compare(password, found.password)
+            if (chkPwd) {
+                const user = {
+                    name: found.name,
+                    email: found.email,
+                    role: found.role
+                }
+                const token = await jwt.sign(user, SECRET, { expiresIn: "1h" })
+                res.status(200).json({
+                    success: true,
+                    message: "Successfull Login",
+                    user: { ...user, token }
+                })
             }
-            req.session.user = user
-            res.redirect("/")
+            else {
+                res.status(403), json({
+                    success: false,
+                    message: "Invalid Password"
+                })
+            }
+        }
+        else {
+            res.status(403), json({
+                success: false,
+                message: "Invalid User"
+            })
         }
     }
-    else {
-        res.render("users/login", { error: "User not found" })
+    catch (err) {
+        console.log(err)
+        res.status(500).json({
+            success: false,
+            message: "Something went wrong"
+        })
     }
+
 }
 
 const logout = (req, res) => {
@@ -61,13 +100,13 @@ const createUser = async (req, res) => {
 const getUser = async (req, res) => {
     const id = req.params.id
     const user = await userService.getUser(id)
-    res.render("users/edit",{user})
+    res.render("users/edit", { user })
 }
 
 const saveUser = async (req, res) => {
     const id = req.params.id
-    const user = await userService.saveUser(id,req.body)
+    const user = await userService.saveUser(id, req.body)
     res.redirect("/users")
 }
 
-export { login, loginForm, register, registrationForm, logout, showUsers,deleteUser,createUser,getUser,saveUser }
+export { login, register, logout, showUsers, deleteUser, createUser, getUser, saveUser }
